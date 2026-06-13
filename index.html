@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THATO — A Constellation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,500&family=Outfit:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:        #06050b;
+  --void-2:      #0c0a16;
+  --nebula:      #d4566e;
+  --nebula-dim:  #7a3340;
+  --gold:        #f0c14b;
+  --gold-dim:    #8a6c2c;
+  --violet:      #8b6fd4;
+  --violet-dim:  #4c3f7a;
+  --warm:        #fdf6f0;
+  --warm-dim:    rgba(253,246,240,0.5);
+  --glass:       rgba(20,16,32,0.45);
+  --glass-edge:  rgba(255,255,255,0.08);
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body:    'Outfit', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono:    'Space Mono', monospace;
+}
+
+*,*::before,*::after{ margin:0; padding:0; box-sizing:border-box; }
+
+html,body{
+  width:100%; height:100%;
+  background:var(--void);
+  color:var(--warm);
+  font-family:var(--font-body);
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+::selection{ background:var(--nebula); color:var(--void); }
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; scroll-behavior:auto !important; }
+}
+
+/* ============================================================
+   CANVAS — fixed 3D background
+   ============================================================ */
+#scene-canvas{
+  position:fixed; inset:0; z-index:0;
+  display:block;
+  width:100%; height:100%;
+}
+
+/* ============================================================
+   LOADER
+   ============================================================ */
+#loader{
+  position:fixed; inset:0; z-index:1000;
+  background:var(--void);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:28px;
+  transition:opacity 1.2s ease, visibility 1.2s ease;
+}
+#loader.done{ opacity:0; visibility:hidden; pointer-events:none; }
+
+.loader-mark{
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.35em; text-transform:uppercase;
+  color:var(--gold);
+  display:flex; align-items:center; gap:10px;
+}
+.loader-mark .dot{
+  width:6px; height:6px; border-radius:50%; background:var(--gold);
+  animation:pulseDot 1.2s ease-in-out infinite;
+}
+@keyframes pulseDot{ 0%,100%{opacity:0.25; transform:scale(0.8)} 50%{opacity:1; transform:scale(1.15)} }
+
+.loader-line{
+  width:min(380px, 70vw); height:1px;
+  background:rgba(255,255,255,0.08);
+  position:relative; overflow:hidden;
+}
+.loader-line::after{
+  content:''; position:absolute; left:0; top:0; bottom:0;
+  width:0%;
+  background:linear-gradient(90deg, var(--nebula), var(--gold));
+  animation:loadFill 2.6s cubic-bezier(.6,0,.2,1) forwards;
+}
+@keyframes loadFill{ to{ width:100% } }
+
+.loader-text{
+  font-family:var(--font-mono);
+  font-size:12px; color:var(--warm-dim);
+  letter-spacing:0.08em;
+  min-height:1.4em;
+}
+
+/* ============================================================
+   GLOBAL UI LAYER
+   ============================================================ */
+.ui-layer{
+  position:relative; z-index:10;
+}
+
+/* Top nav / progress */
+#nav{
+  position:fixed; top:0; left:0; right:0; z-index:200;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:22px clamp(20px,4vw,48px);
+  pointer-events:none;
+  mix-blend-mode:normal;
+}
+.nav-brand{
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.3em; text-transform:uppercase;
+  color:var(--warm-dim);
+  display:flex; align-items:center; gap:10px;
+}
+.nav-brand .pulse{
+  width:7px; height:7px; border-radius:50%;
+  background:var(--gold);
+  box-shadow:0 0 10px var(--gold);
+  animation:pulseDot 2s ease-in-out infinite;
+}
+.nav-progress{
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.25em;
+  color:var(--warm-dim);
+}
+.nav-progress b{ color:var(--gold); font-weight:400; }
+
+/* progress rail */
+#progress-rail{
+  position:fixed; left:0; top:0; width:3px; height:100vh; z-index:201;
+  background:rgba(255,255,255,0.05);
+}
+#progress-fill{
+  width:100%; height:0%;
+  background:linear-gradient(180deg, var(--gold), var(--nebula), var(--violet));
+  transition:height 0.1s linear;
+  box-shadow:0 0 16px rgba(240,193,75,0.5);
+}
+
+/* ============================================================
+   AI COMPANION
+   ============================================================ */
+#companion{
+  position:fixed; bottom:28px; right:28px; z-index:300;
+  display:flex; align-items:flex-end; gap:14px;
+  max-width:min(380px, calc(100vw - 56px));
+}
+.companion-orb{
+  flex-shrink:0;
+  width:52px; height:52px; border-radius:50%;
+  position:relative;
+  background:radial-gradient(circle at 35% 30%, #fff 0%, var(--gold) 18%, var(--nebula) 60%, var(--violet-dim) 100%);
+  box-shadow:0 0 30px rgba(240,193,75,0.35), 0 0 60px rgba(212,86,110,0.2);
+  cursor:pointer;
+  animation:orbFloat 4s ease-in-out infinite;
+}
+.companion-orb::before{
+  content:''; position:absolute; inset:-6px; border-radius:50%;
+  border:1px solid rgba(240,193,75,0.25);
+  animation:orbRing 3s linear infinite;
+}
+.companion-orb::after{
+  content:''; position:absolute; inset:-12px; border-radius:50%;
+  border:1px solid rgba(139,111,212,0.15);
+  animation:orbRing 5s linear infinite reverse;
+}
+@keyframes orbFloat{ 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-6px) scale(1.04)} }
+@keyframes orbRing{ to{ transform:rotate(360deg) } }
+
+.companion-bubble{
+  background:var(--glass);
+  border:1px solid var(--glass-edge);
+  backdrop-filter:blur(18px);
+  border-radius:18px 18px 4px 18px;
+  padding:14px 18px;
+  font-size:13.5px; line-height:1.55;
+  color:var(--warm);
+  font-family:var(--font-body);
+  box-shadow:0 12px 40px rgba(0,0,0,0.4);
+  opacity:0; transform:translateY(10px) scale(0.97);
+  transition:opacity 0.5s ease, transform 0.5s ease;
+  transform-origin:bottom right;
+}
+.companion-bubble.show{ opacity:1; transform:translateY(0) scale(1); }
+.companion-label{
+  font-family:var(--font-mono);
+  font-size:9px; letter-spacing:0.25em; text-transform:uppercase;
+  color:var(--gold); margin-bottom:6px; display:block;
+}
+
+/* ============================================================
+   SECTIONS — shared
+   ============================================================ */
+.chapter{
+  position:relative; z-index:10;
+  min-height:100vh;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:120px clamp(20px,6vw,80px);
+  text-align:center;
+}
+
+.eyebrow{
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.4em; text-transform:uppercase;
+  color:var(--gold);
+  margin-bottom:22px;
+  opacity:0; transform:translateY(14px);
+  transition:opacity 0.9s ease, transform 0.9s ease;
+}
+.in-view .eyebrow{ opacity:1; transform:translateY(0); }
+
+.chapter-title{
+  font-family:var(--font-display);
+  font-weight:300;
+  font-size:clamp(2.4rem, 7vw, 6rem);
+  line-height:1.05;
+  letter-spacing:-0.01em;
+  margin-bottom:28px;
+  opacity:0; transform:translateY(28px);
+  transition:opacity 1.1s ease 0.1s, transform 1.1s ease 0.1s;
+}
+.in-view .chapter-title{ opacity:1; transform:translateY(0); }
+.chapter-title em{
+  font-style:italic; font-weight:300;
+  background:linear-gradient(120deg, var(--gold), var(--nebula));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+
+.chapter-text{
+  font-family:var(--font-body);
+  font-weight:300;
+  font-size:clamp(1rem, 1.6vw, 1.25rem);
+  line-height:1.85;
+  color:var(--warm-dim);
+  max-width:640px;
+  opacity:0; transform:translateY(20px);
+  transition:opacity 1s ease 0.3s, transform 1s ease 0.3s;
+}
+.in-view .chapter-text{ opacity:1; transform:translateY(0); }
+
+.chapter-text strong{ color:var(--warm); font-weight:500; }
+
+/* scroll cue */
+.scroll-cue{
+  position:absolute; bottom:36px; left:50%; transform:translateX(-50%);
+  display:flex; flex-direction:column; align-items:center; gap:10px;
+  font-family:var(--font-mono);
+  font-size:10px; letter-spacing:0.3em; text-transform:uppercase;
+  color:var(--warm-dim);
+  opacity:0; animation:fadeIn 1s ease 2.5s forwards;
+}
+@keyframes fadeIn{ to{opacity:1} }
+.scroll-cue .line{
+  width:1px; height:36px;
+  background:linear-gradient(180deg, var(--gold), transparent);
+  animation:scrollPulse 2s ease-in-out infinite;
+}
+@keyframes scrollPulse{ 0%,100%{opacity:0.3} 50%{opacity:1} }
+
+/* ============================================================
+   HERO
+   ============================================================ */
+#chapter-hero{
+  text-align:center;
+}
+.hero-greeting{
+  font-family:var(--font-mono);
+  font-size:12px; letter-spacing:0.4em; text-transform:uppercase;
+  color:var(--warm-dim);
+  margin-bottom:32px;
+  opacity:0; animation:revealUp 1.2s ease 0.4s forwards;
+}
+.hero-name{
+  font-family:var(--font-display);
+  font-weight:300;
+  font-size:clamp(4rem, 16vw, 13rem);
+  line-height:0.95;
+  letter-spacing:-0.02em;
+  background:linear-gradient(135deg, var(--warm) 30%, var(--gold) 60%, var(--nebula) 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  opacity:0; filter:blur(20px);
+  animation:nameReveal 1.8s cubic-bezier(.2,.7,.2,1) 0.8s forwards;
+}
+@keyframes nameReveal{ to{ opacity:1; filter:blur(0); } }
+@keyframes revealUp{ from{opacity:0; transform:translateY(16px)} to{opacity:1; transform:translateY(0)} }
+
+.hero-sub{
+  font-family:var(--font-display);
+  font-style:italic;
+  font-weight:300;
+  font-size:clamp(1.1rem, 2.4vw, 1.6rem);
+  color:var(--warm-dim);
+  margin-top:28px;
+  opacity:0; animation:revealUp 1.2s ease 2s forwards;
+}
+
+.hero-enter{
+  margin-top:56px;
+  display:inline-flex; align-items:center; gap:12px;
+  padding:16px 38px;
+  border:1px solid rgba(240,193,75,0.35);
+  border-radius:99px;
+  background:rgba(240,193,75,0.06);
+  backdrop-filter:blur(10px);
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.3em; text-transform:uppercase;
+  color:var(--gold);
+  cursor:pointer;
+  transition:background 0.3s, border-color 0.3s, transform 0.3s, box-shadow 0.3s;
+  opacity:0; animation:revealUp 1.2s ease 2.6s forwards;
+}
+.hero-enter:hover{
+  background:rgba(240,193,75,0.14); border-color:var(--gold);
+  transform:translateY(-3px);
+  box-shadow:0 8px 30px rgba(240,193,75,0.25);
+}
+.hero-enter svg{ width:14px; height:14px; }
+
+/* ============================================================
+   CHAPTER 01 — THE SIGNAL (origin story)
+   ============================================================ */
+#chapter-signal .signal-card{
+  margin-top:40px;
+  background:var(--glass);
+  border:1px solid var(--glass-edge);
+  backdrop-filter:blur(20px);
+  border-radius:20px;
+  padding:28px 32px;
+  max-width:420px;
+  width:100%;
+  text-align:left;
+  opacity:0; transform:translateY(30px) scale(0.96);
+  transition:opacity 1s ease 0.5s, transform 1s ease 0.5s;
+  box-shadow:0 20px 60px rgba(0,0,0,0.4);
+}
+#chapter-signal.in-view .signal-card{ opacity:1; transform:translateY(0) scale(1); }
+
+.signal-msg{
+  display:flex; flex-direction:column; gap:14px;
+}
+.bubble-row{ display:flex; }
+.bubble-row.them{ justify-content:flex-start; }
+.bubble-row.me{ justify-content:flex-end; }
+.bubble{
+  font-family:var(--font-body);
+  font-size:14.5px; line-height:1.5;
+  padding:11px 16px;
+  border-radius:16px;
+  max-width:78%;
+  opacity:0; transform:translateY(8px);
+}
+.bubble-row.them .bubble{
+  background:rgba(255,255,255,0.07);
+  border-radius:16px 16px 16px 4px;
+  color:var(--warm);
+}
+.bubble-row.me .bubble{
+  background:linear-gradient(135deg, var(--nebula), var(--violet-dim));
+  border-radius:16px 16px 4px 16px;
+  color:#fff;
+}
+.in-view .bubble{ animation:bubbleIn 0.6s ease forwards; }
+.in-view .bubble:nth-child(1){ animation-delay:0.8s; }
+.bubble-row:nth-child(1) .bubble{ animation-delay:0.8s; }
+.bubble-row:nth-child(2) .bubble{ animation-delay:1.6s; }
+.bubble-row:nth-child(3) .bubble{ animation-delay:2.4s; }
+@keyframes bubbleIn{ to{ opacity:1; transform:translateY(0); } }
+
+/* ============================================================
+   CONSTELLATION SECTION
+   ============================================================ */
+#chapter-constellation{
+  min-height:100vh;
+  padding-top:140px;
+}
+.constellation-hint{
+  margin-top:8px;
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.2em; text-transform:uppercase;
+  color:var(--warm-dim);
+  opacity:0; transition:opacity 1s ease 0.6s;
+}
+.in-view .constellation-hint{ opacity:1; }
+
+#reason-panel{
+  position:fixed; z-index:250;
+  bottom:28px; left:28px;
+  width:min(360px, calc(100vw - 56px));
+  background:var(--glass);
+  border:1px solid var(--glass-edge);
+  backdrop-filter:blur(20px);
+  border-radius:18px;
+  padding:22px 24px;
+  box-shadow:0 20px 60px rgba(0,0,0,0.45);
+  opacity:0; transform:translateY(20px) scale(0.96);
+  pointer-events:none;
+  transition:opacity 0.45s ease, transform 0.45s ease;
+}
+#reason-panel.show{ opacity:1; transform:translateY(0) scale(1); pointer-events:auto; }
+.reason-panel-label{
+  font-family:var(--font-mono);
+  font-size:10px; letter-spacing:0.25em; text-transform:uppercase;
+  color:var(--gold); margin-bottom:8px;
+}
+.reason-panel-title{
+  font-family:var(--font-display);
+  font-size:20px; margin-bottom:8px; color:var(--warm);
+}
+.reason-panel-body{
+  font-family:var(--font-body);
+  font-size:13.5px; line-height:1.7; color:var(--warm-dim);
+  font-style:italic;
+}
+.reason-panel-close{
+  position:absolute; top:14px; right:16px;
+  font-family:var(--font-mono); font-size:11px;
+  color:var(--warm-dim); background:none; border:none; cursor:pointer;
+  letter-spacing:0.2em;
+}
+.reason-panel-close:hover{ color:var(--gold); }
+
+#constellation-counter{
+  margin-top:36px;
+  font-family:var(--font-mono);
+  font-size:11px; letter-spacing:0.3em; color:var(--warm-dim);
+  opacity:0; transition:opacity 1s ease 0.8s;
+}
+.in-view #constellation-counter{ opacity:1; }
+#constellation-counter b{ color:var(--gold); }
+
+/* ============================================================
+   MEMORY TIMELINE — 3D scroll scenes
+   ============================================================ */
+.memory-scene{
+  min-height:100vh;
+  display:flex; align-items:center; justify-content:center;
+  padding:80px clamp(20px,6vw,80px);
+}
+.memory-card{
+  width:100%; max-width:560px;
+  background:var(--glass);
+  border:1px solid var(--glass-edge);
+  backdrop-filter:blur(20px);
+  border-radius:24px;
+  padding:clamp(28px,4vw,48px);
+  box-shadow:0 30px 80px rgba(0,0,0,0.4);
+  opacity:0; transform:translateY(60px);
+  transition:opacity 1.1s ease, transform 1.1s ease;
+}
+.in-view .memory-card{ opacity:1; transform:translateY(0); }
+
+.memory-tag{
+  font-family:var(--font-mono);
+  font-size:10px; letter-spacing:0.3em; text-transform:uppercase;
+  color:var(--gold); margin-bottom:18px;
+  display:flex; align-items:center; gap:10px;
+}
+.memory-tag .line{ flex:1; height:1px; background:rgba(240,193,75,0.25); }
+
+.memory-emoji{ font-size:38px; margin-bottom:18px; display:block; }
+
+.memory-title{
+  font-family:var(--font-display);
+  font-weight:400;
+  font-size:clamp(1.6rem, 3.2vw, 2.4rem);
+  margin-bottom:16px;
+  color:var(--warm);
+}
+.memory-desc{
+  font-family:var(--font-body);
+  font-weight:300;
+  font-size:15px; line-height:1.85;
+  color:var(--warm-dim);
+}
+
+/* alternate side alignment for visual rhythm */
+.memory-scene:nth-child(even){ justify-content:flex-end; }
+.memory-scene:nth-child(odd){ justify-content:flex-start; }
+@media (max-width:768px){
+  .memory-scene:nth-child(even), .memory-scene:nth-child(odd){ justify-content:center; }
+}
+
+/* ============================================================
+   LETTER CHAPTER
+   ============================================================ */
+#chapter-letter{
+  min-height:100vh;
+  padding-top:140px;
+}
+.letter-frame{
+  width:100%; max-width:700px;
+  background:var(--glass);
+  border:1px solid var(--glass-edge);
+  backdrop-filter:blur(24px);
+  border-radius:24px;
+  padding:clamp(32px,5vw,64px);
+  box-shadow:0 30px 90px rgba(0,0,0,0.45);
+  text-align:left;
+  opacity:0; transform:translateY(40px) scale(0.98);
+  transition:opacity 1.1s ease, transform 1.1s ease;
+  position:relative;
+}
+.in-view .letter-frame{ opacity:1; transform:translateY(0) scale(1); }
+
+.letter-to{
+  font-family:var(--font-display); font-style:italic; font-size:16px;
+  color:var(--gold); margin-bottom:4px;
+}
+.letter-name{
+  font-family:var(--font-display); font-weight:600; font-size:clamp(1.8rem,4vw,2.8rem);
+  color:var(--warm); margin-bottom:28px;
+}
+.letter-body{
+  font-family:var(--font-display); font-weight:300;
+  font-size:clamp(1rem,1.4vw,1.15rem);
+  line-height:2.05;
+  color:rgba(253,246,240,0.85);
+  min-height:120px;
+}
+.letter-cursor{
+  display:inline-block; width:2px; height:1.1em;
+  background:var(--gold); vertical-align:middle; margin-left:2px;
+  animation:blink 0.8s step-end infinite;
+}
+@keyframes blink{ 50%{opacity:0} }
+
+.letter-sign{
+  margin-top:32px;
+  font-family:var(--font-display); font-style:italic; font-size:18px;
+  color:var(--gold);
+  opacity:0; transition:opacity 1s ease;
+}
+.letter-sign.show{ opacity:1; }
+
+.letter-progress{
+  position:absolute; bottom:0; left:24px; right:24px; height:2px;
+  background:rgba(255,255,255,0.06); border-radius:2px;
+  overflow:hidden;
+}
+.letter-progress-fill{
+  height:100%; width:0%;
+  background:linear-gradient(90deg, var(--nebula), var(--gold));
+  transition:width 0.4s ease;
+}
+
+.letter-skip{
+  position:absolute; top:24px; right:28px;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:0.2em; text-transform:uppercase;
+  color:var(--warm-dim); background:none; border:1px solid var(--glass-edge);
+  border-radius:99px; padding:8px 16px; cursor:pointer;
+  transition:color 0.2s, border-color 0.2s;
+}
+.letter-skip:hover{ color:var(--gold); border-color:var(--gold); }
+
+/* ============================================================
+   FINALE
+   ============================================================ */
+#chapter-finale{
+  min-height:100vh;
+  text-align:center;
+}
+.finale-pre{
+  font-family:var(--font-mono);
+  font-size:12px; letter-spacing:0.4em; text-transform:uppercase;
+  color:var(--warm-dim);
+  margin-bottom:24px;
+  opacity:0; transform:translateY(14px);
+  transition:opacity 1s ease, transform 1s ease;
+}
+.in-view .finale-pre{ opacity:1; transform:translateY(0); }
+
+.finale-title{
+  font-family:var(--font-display); font-weight:300;
+  font-size:clamp(2.6rem, 9vw, 7rem);
+  line-height:1.05;
+  margin-bottom:24px;
+  opacity:0; transform:translateY(30px) scale(0.95);
+  transition:opacity 1.2s ease 0.2s, transform 1.2s ease 0.2s;
+}
+.in-view .finale-title{ opacity:1; transform:translateY(0) scale(1); }
+.finale-title em{
+  font-style:italic; font-weight:300;
+  background:linear-gradient(120deg, var(--gold), var(--nebula), var(--violet));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+
+.finale-sub{
+  font-family:var(--font-display); font-style:italic; font-weight:300;
+  font-size:clamp(1.05rem, 2vw, 1.4rem);
+  color:var(--warm-dim);
+  max-width:600px;
+  margin-bottom:48px;
+  opacity:0; transform:translateY(20px);
+  transition:opacity 1.2s ease 0.5s, transform 1.2s ease 0.5s;
+}
+.in-view .finale-sub{ opacity:1; transform:translateY(0); }
+
+.finale-cta{
+  display:inline-flex; align-items:center; gap:12px;
+  padding:18px 44px;
+  border:1px solid var(--gold);
+  border-radius:99px;
+  background:linear-gradient(135deg, rgba(240,193,75,0.18), rgba(212,86,110,0.1));
+  font-family:var(--font-mono);
+  font-size:12px; letter-spacing:0.3em; text-transform:uppercase;
+  color:var(--gold);
+  cursor:pointer;
+  transition:transform 0.3s, box-shadow 0.3s, background 0.3s;
+  opacity:0; transform:translateY(20px);
+  transition:opacity 1.2s ease 0.8s, transform 1.2s ease 0.8s, box-shadow 0.3s, background 0.3s;
+}
+.in-view .finale-cta{ opacity:1; transform:translateY(0); }
+.finale-cta:hover{
+  background:linear-gradient(135deg, rgba(240,193,75,0.3), rgba(212,86,110,0.18));
+  box-shadow:0 10px 50px rgba(240,193,75,0.3);
+  transform:translateY(-3px);
+}
+
+.finale-footer{
+  margin-top:90px;
+  font-family:var(--font-mono);
+  font-size:10px; letter-spacing:0.3em; text-transform:uppercase;
+  color:rgba(253,246,240,0.25);
+  opacity:0; transition:opacity 1.5s ease 1.4s;
+}
+.in-view .finale-footer{ opacity:1; }
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width:640px){
+  #companion{ right:16px; bottom:16px; }
+  .companion-bubble{ font-size:12.5px; padding:12px 14px; }
+  .companion-orb{ width:44px; height:44px; }
+  #reason-panel{ left:16px; right:16px; width:auto; bottom:16px; }
+  #nav{ padding:16px; }
+  .nav-brand .pulse-label{ display:none; }
+  .nav-progress{ font-size:10px; letter-spacing:0.15em; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="scene-canvas"></canvas>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-mark"><span class="dot"></span> INITIALIZING EXPERIENCE</div>
+  <div class="loader-line"></div>
+  <div class="loader-text" id="loader-text">calibrating starfield…</div>
+</div>
+
+<!-- PROGRESS RAIL -->
+<div id="progress-rail"><div id="progress-fill"></div></div>
+
+<!-- NAV -->
+<div id="nav">
+  <div class="nav-brand"><span class="pulse"></span><span class="pulse-label">T &amp; M — A LIVING CONSTELLATION</span></div>
+  <div class="nav-progress" id="nav-progress">CH. <b>00</b> / 06</div>
+</div>
+
+<!-- AI COMPANION -->
+<div id="companion">
+  <div class="companion-bubble" id="companion-bubble">
+    <span class="companion-label">GUIDE</span>
+    <span id="companion-text"></span>
+  </div>
+  <div class="companion-orb" id="companion-orb" title="Your guide"></div>
+</div>
+
+<div class="ui-layer">
+
+  <!-- ================= HERO ================= -->
+  <section class="chapter" id="chapter-hero" data-chapter="0">
+    <div class="hero-greeting">a birthday experience, rendered in real time</div>
+    <h1 class="hero-name">THATO</h1>
+    <p class="hero-sub">35 years of you — mapped across the sky.</p>
+    <button class="hero-enter" id="enter-btn">
+      Begin the journey
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </section>
+
+  <!-- ================= CHAPTER 01: SIGNAL ================= -->
+  <section class="chapter" id="chapter-signal" data-chapter="1">
+    <div class="eyebrow">Chapter One — Transmission</div>
+    <h2 class="chapter-title">A signal reaches you<br><em>from a stranger</em></h2>
+    <p class="chapter-text">
+      Somewhere, a message left one phone and arrived on another. No context. No history.
+      Just a question — and a choice waiting on the other side of it.
+    </p>
+    <div class="signal-card">
+      <div class="signal-msg">
+        <div class="bubble-row them"><div class="bubble">Hey, who's this? 👀</div></div>
+        <div class="bubble-row me"><div class="bubble">A friend of Thaopo's. Sorry for the random text 😅</div></div>
+        <div class="bubble-row them"><div class="bubble">Ha, no worries. We can chat later.</div></div>
+      </div>
+    </div>
+    <div class="scroll-cue"><span>scroll to continue</span><div class="line"></div></div>
+  </section>
+
+  <!-- ================= CHAPTER 02: CONSTELLATION ================= -->
+  <section class="chapter" id="chapter-constellation" data-chapter="2">
+    <div class="eyebrow">Chapter Two — Constellation</div>
+    <h2 class="chapter-title">Every reason I love you<br><em>is a star</em></h2>
+    <p class="chapter-text">
+      Twenty-five points of light, scattered across the dark — drag to rotate, tap a star to read why it's there.
+    </p>
+    <div class="constellation-hint">click + drag to explore · tap a star</div>
+    <div id="constellation-counter">STARS DISCOVERED — <b id="stars-found">0</b> / 25</div>
+  </section>
+
+  <!-- REASON PANEL (constellation star detail) -->
+  <div id="reason-panel">
+    <button class="reason-panel-close" id="reason-close">close ✕</button>
+    <div class="reason-panel-label" id="reason-label">STAR</div>
+    <div class="reason-panel-title" id="reason-title"></div>
+    <div class="reason-panel-body" id="reason-body"></div>
+  </div>
+
+  <!-- ================= CHAPTER 03: MEMORIES ================= -->
+  <section id="chapter-memories">
+    <div class="memory-scene" data-chapter="3">
+      <div class="memory-card">
+        <div class="memory-tag"><span class="line"></span>THE BEGINNING<span class="line"></span></div>
+        <span class="memory-emoji">📱</span>
+        <h3 class="memory-title">"We can chat later."</h3>
+        <p class="memory-desc">Three words, typed without ceremony, that quietly rewrote everything that came after. You could have blocked a stranger. Instead, you left a door open — and I have not stopped walking through it since.</p>
+      </div>
+    </div>
+
+    <div class="memory-scene" data-chapter="3">
+      <div class="memory-card">
+        <div class="memory-tag"><span class="line"></span>BY THE CHURCH<span class="line"></span></div>
+        <span class="memory-emoji">🌙</span>
+        <h3 class="memory-title">I walked in the dark for you</h3>
+        <p class="memory-desc">Kilometers, with no light but my phone and the thought of seeing you. When you gave me your hand that night, something shifted in me permanently — like a planet easing into a new orbit. That was the moment I knew.</p>
+      </div>
+    </div>
+
+    <div class="memory-scene" data-chapter="3">
+      <div class="memory-card">
+        <div class="memory-tag"><span class="line"></span>EVERY MORNING<span class="line"></span></div>
+        <span class="memory-emoji">🙏</span>
+        <h3 class="memory-title">Your faith became my foundation</h3>
+        <p class="memory-desc">Bible verses sent when I was drowning in exam stress. Quiet prayers for "us" before we were officially anything. You believed in something larger than either of us — and somehow, that made it easy to believe in this.</p>
+      </div>
+    </div>
+
+    <div class="memory-scene" data-chapter="3">
+      <div class="memory-card">
+        <div class="memory-tag"><span class="line"></span>WATCHING YOU<span class="line"></span></div>
+        <span class="memory-emoji">💞</span>
+        <h3 class="memory-title">You &amp; Moso</h3>
+        <p class="memory-desc">I learned how to love by watching you do it first — the patience, the tenderness, the way you show up completely for someone who needs you completely. It didn't just teach me about you. It taught me what love is supposed to look like.</p>
+      </div>
+    </div>
+
+    <div class="memory-scene" data-chapter="3">
+      <div class="memory-card">
+        <div class="memory-tag"><span class="line"></span>JUNE 15TH, TODAY<span class="line"></span></div>
+        <span class="memory-emoji">🎂</span>
+        <h3 class="memory-title">Thirty-five, and more beautiful than ever</h3>
+        <p class="memory-desc">Every year you grow warmer, deeper, more wonderful — like wine ageing somewhere dark and quiet, getting better with no one watching. The best thing that ever happened to this world was you being born into it. And somehow, I get to love you.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CHAPTER 04: LETTER ================= -->
+  <section class="chapter" id="chapter-letter" data-chapter="4">
+    <div class="eyebrow">Chapter Four — The Letter</div>
+    <h2 class="chapter-title">Read in <em>my</em> voice</h2>
+    <p class="chapter-text" style="margin-bottom:40px;">Generated live, just for you. Let it play, or skip ahead — it'll wait either way.</p>
+    <div class="letter-frame">
+      <button class="letter-skip" id="letter-skip">skip ahead</button>
+      <div class="letter-to">To my love,</div>
+      <div class="letter-name">Thato.</div>
+      <div class="letter-body" id="letter-body"><span class="letter-cursor"></span></div>
+      <div class="letter-sign" id="letter-sign">— Your man, always 💕</div>
+      <div class="letter-progress"><div class="letter-progress-fill" id="letter-progress-fill"></div></div>
+    </div>
+  </section>
+
+  <!-- ================= FINALE ================= -->
+  <section class="chapter" id="chapter-finale" data-chapter="5">
+    <div class="finale-pre">June 15th, 1991 — the best day the world ever had</div>
+    <h2 class="finale-title">Happy 35th,<br><em>my love.</em></h2>
+    <p class="finale-sub">"Out of everyone — I still choose you. Every single morning."</p>
+    <button class="finale-cta" id="finale-cta">Make a wish ✨</button>
+    <div class="finale-footer">rendered with love, one star at a time</div>
+  </section>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   DATA — content from her birthday letter & reasons
+   ============================================================ */
+const REASONS = [
+  { title:"I love you patiently.", body:"I waited for your reply, your trust, the moment you'd say it back — and I would have waited forever." },
+  { title:"I love you boldly.", body:"I walked kilometers in the dark just to stand beside you. I held your hand when people were watching." },
+  { title:"I love you quietly.", body:"In early mornings before you wake, I imagine your breathing. In tired nights, I listen more than I speak." },
+  { title:"I love you through words.", body:"Poems at midnight, good-morning messages in phases — I write because speaking isn't always enough." },
+  { title:"I love you through action.", body:"I cook. I show up. I remember that you love mini all-sorts and hate scented condoms." },
+  { title:"I love you faithfully.", body:"Not because it's easy — but because you're the only woman I want to disappoint, learn from, and grow old beside." },
+  { title:"I love you playfully.", body:"Calling you bunny boo. Teasing you about blushing. Sending voice notes you pretend not to replay." },
+  { title:"I love you protectively.", body:"Worrying when you're sick, praying when you're stressed, ready to fight for the queen you are." },
+  { title:"I love you futuristically.", body:"I love the house we haven't built, the children we haven't had, the marriage that isn't here yet." },
+  { title:"Because you stayed.", body:"When I was a random text from Thaopo's friend, you didn't block me. You said 'we can chat later' — and gave me a chance." },
+  { title:"Because you're a mother first.", body:"You put Moso before everything, even us, at first. That taught me how to love someone who already loves completely." },
+  { title:"Because you're brave.", body:"You dated a younger man even though it scared you. You held my hand in public. You let yourself be seen." },
+  { title:"Because you're a woman of faith.", body:"You pray. You sent me bible verses when I was drowning in exam stress. You believed in something bigger than us." },
+  { title:"Because you're secretly playful.", body:"A church girl with a wicked smile — and I am completely undone by it." },
+  { title:"Because you notice the small things.", body:"You ask if I've eaten. You remind me to dress warm. You worry when my phone dies." },
+  { title:"Because you're not impressed by money.", body:"You told me not to spend too much on you. You appreciate the thought, never the price tag." },
+  { title:"Because you laugh with your whole body.", body:"And when you do, I forget every problem I've ever had." },
+  { title:"Because you let me be both.", body:"Your baby when I need softness, your man when I need to feel strong. You see both — and love both." },
+  { title:"Because you're beautiful without trying.", body:"No makeup, hair undone, glasses on, in pyjamas — you stop my breath every single time." },
+  { title:"Because you dream with me.", body:"About a house. About a sibling for Moso. About 'one day'. You don't laugh at my plans — you add to them." },
+  { title:"Because you forgive me.", body:"When I disappear for two days, when I say the wrong thing — you don't hold grudges. You hold me." },
+  { title:"Because you're real.", body:"Real worries, real joys, real faith, real desire — and I love every messy, glorious part of you." },
+  { title:"Because you chose me.", body:"Out of everyone who could've walked into your life, you looked at a younger, struggling student and said: him." },
+  { title:"Because you're mine.", body:"Not because I own you — but because every morning, you decide again that I'm worth the risk." },
+  { title:"Because the stars stood still.", body:"On June 15th, 1991 — and they haven't moved since. Thirty-five years later, that light has only deepened." },
+];
+
+const LETTER_PARAGRAPHS = [
+  `Should I compare you to a summer day? No — summer doesn't last nearly long enough, and you are more beautiful, more even-tempered. Your light doesn't fade. With every sunrise, you only grow brighter.`,
+  `On this day, the heavens themselves paused. The stars stood still — jealous, they say, of the light that was baby Thato. Thirty-five years later, that light hasn't dimmed. It's only deepened, like wine ageing somewhere dark and quiet.`,
+  `I came to you as a stranger, with nothing but a shaky text and a hope too foolish to make sense. You looked at me — not with judgment, but curiosity — and said "who's this?", as if fate itself were whispering: pay attention, this one matters.`,
+  `You gave me your hand that night by the church, and something shifted permanently. You are a mother before anything else, a woman of faith who sings in the choir — and you are not one thing or another. You are everything, together, and it has captured me completely.`,
+  `On your birthday, I make this promise before the sun, the moon, and every star that watched you take your first breath: I will spend my days learning you. Every freckle. Every sigh. Every time you bite your lip because you're thinking.`,
+  `Let others give you gold. I give you something rarer — my word. I will be your man, your child, your lover, your friend. I will hold your hand in public, even when you pretend to mind.`,
+  `So blow out your candles, Mrs. Me. Make a wish. I don't even need to know what it is — because I plan to spend every breath I have making it come true.`,
+];
+
+const COMPANION_LINES = {
+  hero: "Hi. I'm a small piece of code, built to carry something much bigger than I am — happy birthday, Thato.",
+  signal: "This is where it started. One message. One reply that almost didn't come.",
+  constellation: "Each star out there is a reason. There are twenty-five. Find them all — there's no rush.",
+  memories: "These are the moments that mattered most. I'm just the messenger.",
+  letter: "He wrote this for you, line by line. I'm only reading it out loud.",
+  finale: "That's everything I was built to say. The rest — he'll tell you himself.",
+};
+
+/* ============================================================
+   LOADER
+   ============================================================ */
+const loaderTextEl = document.getElementById('loader-text');
+const loaderMsgs = [
+  'calibrating starfield…',
+  'plotting twenty-five reasons…',
+  'tuning the orbit of June 15th…',
+  'rendering thirty-five years of light…',
+];
+let loaderMsgIdx = 0;
+const loaderInterval = setInterval(() => {
+  loaderMsgIdx = (loaderMsgIdx + 1) % loaderMsgs.length;
+  loaderTextEl.textContent = loaderMsgs[loaderMsgIdx];
+}, 650);
+
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    clearInterval(loaderInterval);
+    document.getElementById('loader').classList.add('done');
+  }, 2600);
+});
+
+/* ============================================================
+   THREE.JS SCENE
+   ============================================================ */
+const canvas = document.getElementById('scene-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 2000);
+camera.position.set(0, 0, 60);
+
+// ---- Starfield (background particles) ----
+function makeStarfield(count, spread, size, color, opacity){
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(count*3);
+  for(let i=0;i<count;i++){
+    positions[i*3]   = (Math.random()-0.5) * spread;
+    positions[i*3+1] = (Math.random()-0.5) * spread;
+    positions[i*3+2] = (Math.random()-0.5) * spread;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    color, size, transparent:true, opacity,
+    sizeAttenuation:true, depthWrite:false, blending:THREE.AdditiveBlending
+  });
+  return new THREE.Points(geo, mat);
+}
+
+const starsFar  = makeStarfield(2600, 1400, 1.1, 0xffffff, 0.55);
+const starsMid  = makeStarfield(1100, 800,  1.6, 0xf0c14b, 0.5);
+const starsNear = makeStarfield(450, 400, 2.4, 0xd4566e, 0.4);
+scene.add(starsFar, starsMid, starsNear);
+
+// ---- Nebula glow sprites ----
+function makeGlow(color, size, opacity){
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(128,128,0,128,128,128);
+  grad.addColorStop(0, color);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,256,256);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.SpriteMaterial({ map:tex, transparent:true, opacity, depthWrite:false, blending:THREE.AdditiveBlending });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(size, size, 1);
+  return sprite;
+}
+const glow1 = makeGlow('rgba(212,86,110,0.9)', 260, 0.35);
+glow1.position.set(-80, 30, -200);
+const glow2 = makeGlow('rgba(139,111,212,0.9)', 320, 0.3);
+glow2.position.set(100, -50, -350);
+const glow3 = makeGlow('rgba(240,193,75,0.9)', 200, 0.3);
+glow3.position.set(0, 80, -120);
+scene.add(glow1, glow2, glow3);
+
+/* ============================================================
+   CONSTELLATION — 25 reason-stars
+   ============================================================ */
+const constellationGroup = new THREE.Group();
+constellationGroup.position.set(0, 0, -30);
+scene.add(constellationGroup);
+
+const starMeshes = [];
+const starGeo = new THREE.SphereGeometry(0.7, 16, 16);
+
+// distribute on a sphere-ish cloud
+const N = REASONS.length;
+for(let i=0;i<N;i++){
+  const phi = Math.acos(1 - 2*(i+0.5)/N);
+  const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+  const r = 22;
+  const x = r * Math.sin(phi) * Math.cos(theta) + (Math.random()-0.5)*4;
+  const y = r * Math.sin(phi) * Math.sin(theta) + (Math.random()-0.5)*4;
+  const z = r * Math.cos(phi) + (Math.random()-0.5)*4;
+
+  const hue = (i / N);
+  const color = new THREE.Color().setHSL(0.05 + hue*0.55, 0.7, 0.65);
+  const mat = new THREE.MeshBasicMaterial({ color });
+  const mesh = new THREE.Mesh(starGeo, mat);
+  mesh.position.set(x, y, z);
+  mesh.userData = { index:i, baseScale:1, discovered:false, basePos:new THREE.Vector3(x,y,z) };
+  constellationGroup.add(mesh);
+  starMeshes.push(mesh);
+
+  // glow sprite around star
+  const g = makeGlow(`rgba(${Math.floor(color.r*255)},${Math.floor(color.g*255)},${Math.floor(color.b*255)},1)`, 6, 0.6);
+  g.position.copy(mesh.position);
+  constellationGroup.add(g);
+  mesh.userData.glow = g;
+}
+
+// connecting lines (constellation lines) — drawn progressively
+const lineGroup = new THREE.Group();
+constellationGroup.add(lineGroup);
+const lineMat = new THREE.LineBasicMaterial({ color:0xf0c14b, transparent:true, opacity:0.18 });
+for(let i=0;i<N-1;i++){
+  const g = new THREE.BufferGeometry().setFromPoints([starMeshes[i].position, starMeshes[i+1].position]);
+  const line = new THREE.Line(g, lineMat.clone());
+  line.material.opacity = 0;
+  lineGroup.add(line);
+}
+
+let starsFoundCount = 0;
+const starsFoundEl = document.getElementById('stars-found');
+
+/* ============================================================
+   RAYCASTING — click/tap stars
+   ============================================================ */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let constellationActive = false;
+let isDragging = false, dragStart = {x:0,y:0};
+let constellationRotation = { x:0, y:0 };
+let constellationTargetRotation = { x:0, y:0 };
+
+function onPointerDown(e){
+  const p = e.touches ? e.touches[0] : e;
+  isDragging = true;
+  dragStart.x = p.clientX; dragStart.y = p.clientY;
+}
+function onPointerMove(e){
+  if(!isDragging || !constellationActive) return;
+  const p = e.touches ? e.touches[0] : e;
+  const dx = p.clientX - dragStart.x;
+  const dy = p.clientY - dragStart.y;
+  constellationTargetRotation.y += dx * 0.003;
+  constellationTargetRotation.x += dy * 0.003;
+  dragStart.x = p.clientX; dragStart.y = p.clientY;
+}
+function onPointerUp(e){
+  isDragging = false;
+}
+function onClick(e){
+  if(!constellationActive) return;
+  const p = e.changedTouches ? e.changedTouches[0] : e;
+  mouse.x = (p.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(p.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(starMeshes);
+  if(intersects.length){
+    selectStar(intersects[0].object);
+  }
+}
+
+window.addEventListener('mousedown', onPointerDown);
+window.addEventListener('mousemove', onPointerMove);
+window.addEventListener('mouseup', onPointerUp);
+window.addEventListener('touchstart', onPointerDown, {passive:true});
+window.addEventListener('touchmove', onPointerMove, {passive:true});
+window.addEventListener('touchend', onPointerUp);
+window.addEventListener('click', onClick);
+window.addEventListener('touchend', onClick);
+
+const reasonPanel = document.getElementById('reason-panel');
+document.getElementById('reason-close').addEventListener('click', () => reasonPanel.classList.remove('show'));
+
+function selectStar(mesh){
+  const data = mesh.userData;
+  const reason = REASONS[data.index];
+
+  document.getElementById('reason-label').textContent = `STAR ${String(data.index+1).padStart(2,'0')} / ${N}`;
+  document.getElementById('reason-title').textContent = reason.title;
+  document.getElementById('reason-body').textContent = reason.body;
+  reasonPanel.classList.add('show');
+
+  // pulse animation
+  mesh.userData.pulseUntil = performance.now() + 700;
+
+  if(!data.discovered){
+    data.discovered = true;
+    starsFoundCount++;
+    starsFoundEl.textContent = starsFoundCount;
+    // light up adjacent line
+    if(data.index < lineGroup.children.length){
+      lineGroup.children[data.index].material.opacity = 0.35;
+    }
+    if(data.index > 0 && data.index-1 < lineGroup.children.length){
+      lineGroup.children[data.index-1].material.opacity = 0.35;
+    }
+  }
+}
+
+/* ============================================================
+   AI COMPANION
+   ============================================================ */
+const companionBubble = document.getElementById('companion-bubble');
+const companionText = document.getElementById('companion-text');
+const companionOrb = document.getElementById('companion-orb');
+let companionTimer = null;
+
+function sayLine(text, hold = 5200){
+  if(companionTimer) clearTimeout(companionTimer);
+  companionBubble.classList.remove('show');
+  setTimeout(() => {
+    typeInto(companionText, text, 22);
+    companionBubble.classList.add('show');
+    companionTimer = setTimeout(() => companionBubble.classList.remove('show'), hold);
+  }, 200);
+}
+
+function typeInto(el, text, speed){
+  el.textContent = '';
+  let i = 0;
+  const iv = setInterval(() => {
+    el.textContent = text.slice(0, i+1);
+    i++;
+    if(i >= text.length) clearInterval(iv);
+  }, speed);
+}
+
+companionOrb.addEventListener('click', () => {
+  const lines = Object.values(COMPANION_LINES);
+  sayLine(lines[Math.floor(Math.random()*lines.length)]);
+});
+
+/* ============================================================
+   SCROLL-DRIVEN STORYTELLING
+   ============================================================ */
+const chapters = Array.from(document.querySelectorAll('[data-chapter]'));
+const navProgressEl = document.getElementById('nav-progress');
+const progressFillEl = document.getElementById('progress-fill');
+
+const seenChapters = new Set();
+const chapterCompanionMap = {
+  '0':'hero', '1':'signal', '2':'constellation', '3':'memories', '4':'letter', '5':'finale'
+};
+
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    const chId = entry.target.dataset.chapter;
+    if(entry.isIntersecting){
+      entry.target.classList.add('in-view');
+      navProgressEl.innerHTML = `CH. <b>${String(parseInt(chId,10)).padStart(2,'0')}</b> / 06`;
+
+      constellationActive = (chId === '2');
+      if(chId !== '2'){
+        document.getElementById('reason-panel').classList.remove('show');
+      }
+
+      if(!seenChapters.has(chId)){
+        seenChapters.add(chId);
+        const key = chapterCompanionMap[chId];
+        if(key) sayLine(COMPANION_LINES[key]);
+        if(chId === '4') startLetter();
+        if(chId === '5') triggerFinale();
+      }
+    }
+  });
+}, { threshold:0.35 });
+
+chapters.forEach(ch => observer.observe(ch));
+
+window.addEventListener('scroll', () => {
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  const pct = Math.min(100, Math.max(0, (window.scrollY / docHeight) * 100));
+  progressFillEl.style.height = pct + '%';
+});
+
+/* ============================================================
+   LETTER TYPEWRITER
+   ============================================================ */
+let letterStarted = false;
+let letterSkipped = false;
+const letterBodyEl = document.getElementById('letter-body');
+const letterSignEl = document.getElementById('letter-sign');
+const letterProgressEl = document.getElementById('letter-progress-fill');
+const letterSkipBtn = document.getElementById('letter-skip');
+
+function startLetter(){
+  if(letterStarted) return;
+  letterStarted = true;
+  letterBodyEl.innerHTML = '<span class="letter-cursor"></span>';
+  let paraIdx = 0;
+
+  function typeParagraph(){
+    if(letterSkipped){ finishLetter(); return; }
+    if(paraIdx >= LETTER_PARAGRAPHS.length){ finishLetter(); return; }
+    const text = LETTER_PARAGRAPHS[paraIdx];
+    let charIdx = 0;
+    const cursor = '<span class="letter-cursor"></span>';
+
+    const iv = setInterval(() => {
+      if(letterSkipped){ clearInterval(iv); finishLetter(); return; }
+      charIdx++;
+      const shown = LETTER_PARAGRAPHS.slice(0, paraIdx).map(p => `<p style="margin-bottom:1.2em">${p}</p>`).join('')
+        + `<p style="margin-bottom:1.2em">${text.slice(0,charIdx)}${cursor}</p>`;
+      letterBodyEl.innerHTML = shown;
+      letterProgressEl.style.width = (((paraIdx + charIdx/text.length) / LETTER_PARAGRAPHS.length) * 100) + '%';
+      if(charIdx >= text.length){
+        clearInterval(iv);
+        paraIdx++;
+        setTimeout(typeParagraph, 500);
+      }
+    }, 16);
+  }
+
+  typeParagraph();
+}
+
+function finishLetter(){
+  letterBodyEl.innerHTML = LETTER_PARAGRAPHS.map(p => `<p style="margin-bottom:1.2em">${p}</p>`).join('');
+  letterProgressEl.style.width = '100%';
+  letterSignEl.classList.add('show');
+}
+
+letterSkipBtn.addEventListener('click', () => {
+  letterSkipped = true;
+  if(!letterStarted){ letterStarted = true; finishLetter(); }
+});
+
+/* ============================================================
+   FINALE — particle burst
+   ============================================================ */
+let finaleTriggered = false;
+const finaleParticles = new THREE.Group();
+scene.add(finaleParticles);
+
+function triggerFinale(){
+  if(finaleTriggered) return;
+  finaleTriggered = true;
+
+  const colors = [0xf0c14b, 0xd4566e, 0x8b6fd4, 0xfdf6f0];
+  for(let burst=0; burst<3; burst++){
+    setTimeout(() => spawnBurst(colors[burst % colors.length]), burst * 350);
+  }
+
+  // floating petals via DOM for extra texture
+  spawnPetals();
+}
+
+function spawnBurst(colorHex){
+  const count = 220;
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(count*3);
+  const velocities = [];
+  for(let i=0;i<count;i++){
+    positions[i*3] = 0; positions[i*3+1] = 0; positions[i*3+2] = -10;
+    const theta = Math.random()*Math.PI*2;
+    const phi = Math.acos(2*Math.random()-1);
+    const speed = 0.15 + Math.random()*0.35;
+    velocities.push(new THREE.Vector3(
+      Math.sin(phi)*Math.cos(theta)*speed,
+      Math.sin(phi)*Math.sin(theta)*speed,
+      Math.cos(phi)*speed
+    ));
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({ color:colorHex, size:0.6, transparent:true, opacity:1, blending:THREE.AdditiveBlending, depthWrite:false });
+  const points = new THREE.Points(geo, mat);
+  points.userData = { velocities, life:0 };
+  finaleParticles.add(points);
+}
+
+function spawnPetals(){
+  const emojis = ['🌸','🌺','🌹','✨','💛'];
+  for(let i=0;i<24;i++){
+    setTimeout(() => {
+      const p = document.createElement('div');
+      p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+      p.style.cssText = `position:fixed; left:${Math.random()*100}%; top:-40px; font-size:${14+Math.random()*16}px;
+        pointer-events:none; z-index:150; opacity:0.9;
+        animation: petalFall ${4+Math.random()*4}s linear forwards;`;
+      document.body.appendChild(p);
+      setTimeout(() => p.remove(), 9000);
+    }, i * 140);
+  }
+}
+
+// petal keyframes injected once
+const styleEl = document.createElement('style');
+styleEl.textContent = `@keyframes petalFall{
+  0%{ opacity:0; transform:translateY(0) rotate(0deg); }
+  10%{ opacity:0.9; }
+  100%{ opacity:0; transform:translateY(110vh) rotate(540deg); }
+}`;
+document.head.appendChild(styleEl);
+
+document.getElementById('finale-cta').addEventListener('click', () => {
+  spawnBurst(0xffffff);
+  sayLine("Made it. Happy birthday, Thato — every star up there is for you. 💛", 6000);
+});
+
+/* ============================================================
+   ENTER BUTTON — smooth scroll
+   ============================================================ */
+document.getElementById('enter-btn').addEventListener('click', () => {
+  document.getElementById('chapter-signal').scrollIntoView({ behavior:'smooth' });
+});
+
+/* ============================================================
+   RENDER LOOP
+   ============================================================ */
+let scrollFrac = 0;
+window.addEventListener('scroll', () => {
+  const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  scrollFrac = docHeight > 0 ? window.scrollY / docHeight : 0;
+});
+
+const clock = new THREE.Clock();
+
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // ambient drift of starfields
+  starsFar.rotation.y = t * 0.005;
+  starsMid.rotation.y = -t * 0.008;
+  starsNear.rotation.y = t * 0.012;
+
+  // glow sprite gentle pulse
+  glow1.material.opacity = 0.3 + Math.sin(t*0.4)*0.06;
+  glow2.material.opacity = 0.26 + Math.sin(t*0.3+1)*0.06;
+  glow3.material.opacity = 0.26 + Math.sin(t*0.5+2)*0.06;
+
+  // camera moves through space based on scroll
+  camera.position.z = 60 - scrollFrac * 90;
+  camera.position.x = Math.sin(scrollFrac * Math.PI * 2) * 6;
+  camera.position.y = Math.cos(scrollFrac * Math.PI * 1.5) * 4;
+  camera.lookAt(0, 0, scrollFrac > 0.15 && scrollFrac < 0.5 ? -30 : -100);
+
+  // constellation rotation (drag + idle drift)
+  constellationTargetRotation.y += 0.0009;
+  constellationRotation.x += (constellationTargetRotation.x - constellationRotation.x) * 0.06;
+  constellationRotation.y += (constellationTargetRotation.y - constellationRotation.y) * 0.06;
+  constellationGroup.rotation.x = constellationRotation.x;
+  constellationGroup.rotation.y = constellationRotation.y;
+
+  // star pulse on click
+  const now = performance.now();
+  starMeshes.forEach(mesh => {
+    let scale = 1;
+    if(mesh.userData.discovered) scale = 1.3;
+    if(mesh.userData.pulseUntil && now < mesh.userData.pulseUntil){
+      const k = 1 - (mesh.userData.pulseUntil - now) / 700;
+      scale += Math.sin(k * Math.PI) * 0.8;
+    }
+    mesh.scale.setScalar(scale);
+    if(mesh.userData.glow) mesh.userData.glow.scale.setScalar(6 * scale);
+  });
+
+  // finale particles
+  finaleParticles.children.forEach(points => {
+    const pos = points.geometry.attributes.position.array;
+    const vel = points.userData.velocities;
+    for(let i=0;i<vel.length;i++){
+      pos[i*3]   += vel[i].x;
+      pos[i*3+1] += vel[i].y;
+      pos[i*3+2] += vel[i].z;
+      vel[i].y -= 0.0015; // gravity
+    }
+    points.geometry.attributes.position.needsUpdate = true;
+    points.userData.life += 1;
+    points.material.opacity = Math.max(0, 1 - points.userData.life/200);
+    if(points.userData.life > 200){
+      finaleParticles.remove(points);
+    }
+  });
+
+  renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Debug/test hooks (harmless in production)
+window.__app = { selectStar, starMeshes, sayLine, startLetter, triggerFinale, scene, camera };
+
+})();
+</script>
+
+</body>
+</html>
+
